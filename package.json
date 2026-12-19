@@ -1,0 +1,120 @@
+{
+  "name": "pathswitch",
+  "publisher": "Saharayama",
+  "author": "Saharayama",
+  "license": "MIT",
+  "displayName": "PathSwitch",
+  "description": "選択したパスをWindows、Git Bash、WSLなどの形式に変換します。",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "main": "./extension.js",
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "pathswitch.pick",
+        "title": "パス形式を変換",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.slash",
+        "title": "スラッシュに変換",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.backslash",
+        "title": "バックスラッシュに変換",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.windows",
+        "title": "Windows絶対パスに変換",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.bash",
+        "title": "Git Bash形式に変換",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.wsl",
+        "title": "WSL形式に変換",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.profile",
+        "title": "%userprofile%に短縮",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.tilde",
+        "title": "チルダに短縮",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.home",
+        "title": "$HOMEに短縮",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.escape",
+        "title": "バックスラッシュをエスケープ",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.unescape",
+        "title": "エスケープを解除",
+        "category": "PathSwitch"
+      },
+      {
+        "command": "pathswitch.unquote",
+        "title": "引用符を外す",
+        "category": "PathSwitch"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "pathswitch.pick",
+          "when": "editorHasSelection && !editorReadonly",
+          "group": "1_modification@90"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "pathswitch.pick",
+        "key": "ctrl+alt+shift+p",
+        "when": "editorTextFocus && editorHasSelection && !editorReadonly"
+      },
+      {
+        "command": "pathswitch.unquote",
+        "key": "ctrl+shift+alt+backspace",
+        "when": "editorTextFocus && !editorReadonly"
+      }
+    ],
+    "configuration": {
+      "title": "PathSwitch",
+      "properties": {
+        "pathswitch.gitBashHome": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Git BashのホームをWindows絶対パスで指定します。空欄ではUSERPROFILEを使用します。"
+        }
+      }
+    }
+  }
+}

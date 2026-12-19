@@ -1,0 +1,6 @@
+*.vsix
+node_modules/
+coverage/
+__pycache__/
+*.py[cod]
+.vscode-test/

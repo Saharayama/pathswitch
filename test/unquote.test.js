@@ -1,0 +1,233 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createEditor, withSelections } = require('../test-support/mockVscode');
+
+// │ はカーソル、« » は選択範囲。逆方向でも同じ文字列が選択されることを確認する。
+function unquoteCase(label, before, after, {reverse = false, multi = false} = {}) {
+  test(label + ' ' + JSON.stringify(before) + ' → ' + JSON.stringify(after), async () => {
+    const input = withSelections(before);
+    const expected = withSelections(after);
+    const mock = createEditor(input.text);
+    if (multi) {
+      input.ranges.reverse();
+      expected.ranges.reverse();
+    }
+    mock.editor.selections = input.ranges.map(([start,end]) =>
+      reverse ? mock.selection(end,start) : mock.selection(start,end));
+
+    await mock.commands['pathswitch.unquote']();
+
+    assert.equal(mock.text,expected.text);
+    assert.deepEqual(mock.selectedOffsets(),expected.ranges);
+    assert.ok(mock.editor.selections.every(s => s.isEmpty || s.isReversed === reverse));
+    assert.equal(mock.undo(), before !== after, '変更時だけ取り消し可能');
+    assert.equal(mock.text,input.text,'一度の取り消しで元の文書に戻る');
+  });
+}
+
+for (const [before,after] of [
+   ["前'文│字'後","前«文字»後"],
+   ["これは'ab│c'です","これは«abc»です"],
+   ["前'don'│t'後","前«don't»後"],
+   ["Ａ'１│２'Ｂ","Ａ«１２»Ｂ"],
+   ["don't │John's","don't │John's"],
+   ["1'00│0'000","1'00│0'000"],
+   ["a_'ab│c'_b","a_'ab│c'_b"],
+   ['cd "C:\\wo│rk dir"','cd «C:\\work dir»'],
+   ['C:\\Users\\WDAGUtilityAccount\\"Desktop│"\\pathswitch-0.1.0.vsix','C:\\Users\\WDAGUtilityAccount\\«Desktop»\\pathswitch-0.1.0.vsix'],
+   ['C:\\work\\"My rep│ort".pdf','C:\\work\\«My report».pdf'],
+   ['.\\work\\"Desk│top"\\file','.\\work\\«Desktop»\\file'],
+   ['..\\work\\"Desk│top"\\file','..\\work\\«Desktop»\\file'],
+   ['%USERPROFILE%\\"Desk│top"\\file','%USERPROFILE%\\«Desktop»\\file'],
+   ['${APPDATA}\\"My Fo│lder"\\file','${APPDATA}\\«My Folder»\\file'],
+   ['copy %userprofile%\\"My rep│ort".pdf','copy %userprofile%\\«My report».pdf'],
+   [".\\work\\'My rep│ort'.pdf",".\\work\\«My report».pdf"],
+   ['%UserProfile%\\`Desk│top`\\file','%UserProfile%\\«Desktop»\\file'],
+   ['.\\work\\"li│teral\\" then "other"','.\\work\\"li│teral\\" then "other"'],
+   ['%USERPROFILE%\\"li│teral\\" then "other"','%USERPROFILE%\\"li│teral\\" then "other"'],
+   ['C:\\"Program Fi│les"\\app.exe','C:\\«Program Files»\\app.exe'],
+   ['copy C:\\Users\\"Desk│top"\\file','copy C:\\Users\\«Desktop»\\file'],
+   ['\\\\server\\share\\"a │b"\\data','\\\\server\\share\\«a b»\\data'],
+   ['C:\\Users\\\'Desk│top\'\\file','C:\\Users\\«Desktop»\\file'],
+   ['C:\\Users\\`Desk│top`\\file','C:\\Users\\«Desktop»\\file'],
+   ['C:\\"first"\\"sec│ond"\\file','C:\\"first"\\«second»\\file'],
+   ['echo \\"some│thing"','echo \\"some│thing"'],
+   ['C:\\work\\"li│teral\\" then "other"','C:\\work\\"li│teral\\" then "other"'],
+   ['C:\\work\\"literal\\" then "oth│er"','C:\\work\\"literal\\" then «other»'],
+   ["C:\\work\\'literal\\' then ' ot│her'","C:\\work\\'literal\\' then « other»"],
+   ['C:\\work\\`literal\\` then ` ot│her`','C:\\work\\`literal\\` then « other»'],
+   ["C:\\O'Neil\\\"Desk│top\"\\file","C:\\O'Neil\\«Desktop»\\file"],
+   ['cd │"C:\\work"','cd «C:\\work»'],
+   ['cd "C:\\work"│','cd «C:\\work»'],
+   ['"a" │  \'b\'','«a»   \'b\''],
+   ['"a"\t\t│\t\'b\'','"a"\t\t\t«b»'],
+   ['"a" │ \'b\'','"a" │ \'b\''],
+   ['cd `C:\\wo│rk dir`','cd «C:\\work dir»'],
+   ['cd `C:\\work\\`│','cd «C:\\work\\»'],
+   ['"a" │ `b`','"a" │ `b`'],
+   ['`"a│b"`','«"ab"»'],
+   ['│\\`escaped\\`','│\\`escaped\\`'],
+   ['`path│"','`path│"'],
+   ['"a"│"b"','"a│b"'],
+   ['"aaaaaaaaaabbbbbbbb"fff│fff"bbbbbbsdv"','"aaaaaaaaaabbbbbbbb«ffffff»bbbbbbsdv"'],
+   ['"aaaaaaaaaabbbbbbbb"│ffffff"bbbbbbsdv"','"aaaaaaaaaabbbbbbbb«ffffff»bbbbbbsdv"'],
+   ['"abc"def│"ghi"','"abc«def»ghi"'],
+   ['"ab│c"def"ghi"','«abc»def"ghi"'],
+   ['"abc"def"gh│i"','"abc"def«ghi»'],
+   ["'abc'd│ef'ghi'","'abc«def»ghi'"],
+   ["'abc'-d│ef'ghi'","'abc«-def»ghi'"],
+   ["'ab│c'def'ghi'","«abc»def'ghi'"],
+   ["'abc'def'gh│i'","'abc'def«ghi»"],
+   ["'a'bc'd'ef│g'h'","'a'bc'd«efg»h'"],
+   ["'O'Neil'│'foo'","'O'Neil│foo'"],
+   ['`abc`d│ef`ghi`','`abc«def»ghi`'],
+   ['"abc"O\'N│eil"ghi"','"abc«O\'Neil»ghi"'],
+   ['C:\\"a"\\b│\\"c"\\file','C:\\"a«\\b\\»c"\\file'],
+   ['""│"a"','"│a"'],
+   ['"a"│""','"a│"'],
+   ['""│""','"│"'],
+   ['"abc" │ "ghi"','"abc" │ "ghi"'],
+   ['"abc"│  "ghi"','«abc»  "ghi"'],
+   ['"a"+│+"b"','"a"+│+"b"'],
+   ['"a"│,"b"','«a»,"b"'],
+   ['"abc"de│f\'ghi\'','"abc"de│f\'ghi\''],
+   ['"abc"de│f"ghi','"abc"de│f"ghi'],
+   ['"abc"de│f','"abc"de│f'],
+   ['"abc"de│f\r\n"ghi"','"abc"de│f\r\n"ghi"'],
+   ['"https://example.com"d│ef"ghi"','"https://example.com«def»ghi"'],
+   ["'O'Neil and D'Ang│elo'","«O'Neil and D'Angelo»"],
+   ['"a" x│','"a" x│'],
+   ['"a"\r\n│  ','"a"\r\n│  '],
+   ['"a│','"a│'],
+   ['"│"','│'],
+   ["'│'","│"],
+   ['`│`','│'],
+   ['before "│" after','before │ after'],
+   ['│""','│'],
+   ['""│','│'],
+   ['"https://example.│com"','«https://example.com»'],
+   ['"https://example.com│"','«https://example.com»'],
+   ["'https://example.│com'",'«https://example.com»'],
+   ['`https://example.com`│','«https://example.com»'],
+   ['"\\\\?\\C:\\pa│th"','"\\\\?\\C:\\pa│th"'],
+   ['O\'Neil \'C:\\O\'N│eil\'','O\'Neil «C:\\O\'Neil»'],
+   ['"D:\\\'fol│der\'\\file"','«D:\\\'folder\'\\file»'],
+   ['"a \\"quote\\" b│"','«a \\"quote\\" b»'],
+   [' " 資│料 " ',' « 資料 » '],
+   ['│\\"standalone\\"','│\\"standalone\\"'],
+   ['cd "C:\\wo│rk\\"','cd «C:\\work\\»'],
+   ['cd "C:\\wo│rk\\"; pwd','cd «C:\\work\\»; pwd'],
+   ['copy "C:\\wo│rk\\" "D:\\files"','copy «C:\\work\\» "D:\\files"'],
+   ['"\\\\server\\share\\│"','«\\\\server\\share\\»'],
+   ['"C:\\wo│rk\\" notes"','"C:\\wo│rk\\" notes"']
+]) {
+  unquoteCase('カーソル位置から引用符を判定する',before,after);
+}
+
+for (const [before,after] of [
+  ['"│a│"\r\nnode \'│b\' + `│cd` + │x','«a»\r\nnode «b» + «cd» + │x'],
+   ['"a"b│b│"c"d│d"e" + │x','"a«bb»c«dd»e" + │x'],
+   ['"a│b"c│d"ef"','«ab»c│d"ef"'],
+   ['"ab"c│d"e│f"','"ab"c│d«ef»'],
+   ['"│" \'│\'','│ │']
+]) {
+  unquoteCase('複数カーソルの編集をまとめる',before,after,{multi:true});
+}
+
+for (const [before,after] of [
+   ['"«~/Desktop/pathswitch-0.1.0.vsix»"','«~/Desktop/pathswitch-0.1.0.vsix»'],
+   ['"abc«def»ghi"','«abcdefghi»'],
+   ["前'文«字»列'後","前«文字列»後"],
+   ['"«abc»def"','«abcdef»'],
+   ['"ab«c»def"','«abcdef»'],
+   ['«"abc»def"','«abcdef»'],
+   ['"abc«def"»','«abcdef»'],
+   ['"ab«c"»def','«abc»def'],
+   ['"ab«c"de»f','«abc»def'],
+   ['x«y"abc"z»w','xy«abc»zw'],
+   ['"aaaaaaaaaabbbbbbbb""fff«fff"»bbbbbbsdv"','"aaaaaaaaaabbbbbbbb"«ffffff»bbbbbbsdv"'],
+   ['"aaaaaaaaaabbbbbbbb""fff«fff"bbbb»bbsdv"','"aaaaaaaaaabbbbbbbb"«ffffff»bbbbbbsdv"'],
+   ['«"»abc"','«abc»'],
+   ['"abc«"»','«abc»'],
+   ['"abc«"»def"ghi"','«abc»def"ghi"'],
+   ['"abc"«"»def"','"abc"«def»'],
+   ['«"»abc«"»','«abc»'],
+   ['"abc«""»def"','"abc│def"'],
+   ['x«a""b»y','xa│by'],
+   ["'abc«def»ghi'","«abcdefghi»"],
+   ['`abc«def»ghi`','«abcdefghi»'],
+   ['"  abc«資料🙂»def  "','«  abc資料🙂def  »'],
+   ['"abc"«def»"ghi"','"abc«def»ghi"'],
+   ['"abc"d«e»f"ghi"','"abc«def»ghi"'],
+   ['"abc"«def"»ghi"','"abc«def»ghi"'],
+   ['"abc«"def»"ghi"','"abc«def»ghi"'],
+   ['"ab«c"def"g»hi"','"abc«def»ghi"'],
+   ["'abc'«def'»ghi'","'abc«def»ghi'"],
+   ["'ab«c'def'g»hi'","'abc«def»ghi'"],
+   ['`abc`«def`»ghi`','`abc«def»ghi`'],
+   ['`ab«c`def`g»hi`','`abc«def»ghi`'],
+   ['"ab«c"de»f"ghi"','«abc»def"ghi"'],
+   ['"abc"de«f"g»hi"','"abc"def«ghi»'],
+   ['"ab«c" + "d»ef"','"ab«c" + "d»ef"'],
+   ['"ab«c"xyz\'d»ef\'','«abc»xyz\'def\''],
+   ['"ab«c"xyz \'d»ef\'','"ab«c"xyz \'d»ef\''],
+   ['"ab«c"de"f"g»hi"','"ab«c"de"f"g»hi"'],
+   ['"a"+«b»+"c"','"a"+«b»+"c"'],
+   ['"abc" «def» "ghi"','"abc" «def» "ghi"'],
+   ['"ab«c"def»"ghi"','«abc»def"ghi"'],
+   ['"abc"de«f"ghi»','"abc"de«f"ghi»'],
+   ['"ab«c"def"ghi»','"ab«c"def"ghi»'],
+   ['x«"abc" + "def"»y','x«"abc" + "def"»y'],
+   ['«"alpha", "beta"»','«"alpha", "beta"»'],
+   ['«"a" "b" "c"»','«"a" "b" "c"»'],
+   ['«"abc"def"ghi"»','«"abc"def"ghi"»'],
+   ['«"a""b"»','«"a""b"»'],
+   ["«'a' 'b'»","«'a' 'b'»"],
+   ['«`a` + `b`»','«`a` + `b`»'],
+   ['«"a" \'b\' "c"»','«"a" \'b\' "c"»'],
+   ['"pre«\'alpha\', \'beta\'»post"','"pre«\'alpha\', \'beta\'»post"'],
+   ['"pre«" \'a\' \'b\' "»post"','"pre«" \'a\' \'b\' "»post"'],
+   ['«"", ""»','«"", ""»'],
+   ['«"" ""»','«"" ""»'],
+   ['«"a" "b"» + «"c"»','«"a" "b"» + «c»'],
+   ['«""abc""»','«"abc"»'],
+   ['«``abc``»','«`abc`»'],
+   ['«"a \'b\' c"»',"«a 'b' c»"],
+   ['«"a" "b"\r\n"c"»','"a" "b"\r\n«c»'],
+   ['«"a"\r\n"b" "c"\r\n`d`»','«a»\r\n"b" "c"\r\n«d»'],
+   ['«"a" "b"\r\n"c" "d"»','«"a" "b"\r\n"c" "d"»'],
+   ['"abc«def"\r\n"ghi»jkl"','"abc«def"\r\n"ghi»jkl"'],
+   ['"https://«example» .com"','«https://example .com»'],
+   ['"https://example.com«"suffix»','«https://example.com»suffix'],
+   ['«"https://example.com"»','«https://example.com»'],
+   ['"«https://example.com»"','«https://example.com»'],
+   ['"\\\\?\\C:\\path«"foo»','"\\\\?\\C:\\path«"foo»'],
+   ['"«\'https://example.com\'»"','"«https://example.com»"'],
+   ['\\"ab«cd»ef"','\\"ab«cd»ef"'],
+   ['\\«"literal»\\"','\\«"literal»\\"'],
+   ["O«'Ne»il","O«'Ne»il"],
+   ["'O«'Ne»il'","«O'Neil»"],
+   ['"a«\\"b»c"','«a\\"bc»'],
+   ["'ab«c'de»f","'ab«c'de»f"],
+   ["'ab«c' de»f","«abc» def"],
+   ['`ab«c`de»f','«abc»def'],
+   ['"abc«\'def\'»ghi"','"abc«def»ghi"'],
+   ['C:\\Users\\WDAGUtilityAccount\\"Desk«top»"\\file','C:\\Users\\WDAGUtilityAccount\\«Desktop»\\file'],
+   ['C:\\work\\"My «report»".pdf','C:\\work\\«My report».pdf'],
+   ['.\\work\\"Desk«top»"\\file','.\\work\\«Desktop»\\file'],
+   ['..\\work\\"Desk«top»"\\file','..\\work\\«Desktop»\\file'],
+   ['%USERPROFILE%\\"Desk«top»"\\file','%USERPROFILE%\\«Desktop»\\file'],
+   ['«C:\\work\\"a b"\\"c d".pdf»','«C:\\work\\"a b"\\"c d".pdf»'],
+   ['C:\\"Desk«top"»\\file','C:\\«Desktop»\\file'],
+   ['C:\\Users«\\"Des»ktop"\\file','C:\\Users\\«Desktop»\\file'],
+   ['"ab«c»de«f»ghi"','«abcdefghi»'],
+   ['"a│b«c»d"','«abcd»'],
+   ['"a«b»c"d«e»f"ghi"','«abc»d«e»f"ghi"'],
+   ['"abc"d«e»f"g«h»i"','"abc"d«e»f«ghi»'],
+   ['"a«\'b\'»c«d»e"','"a«b»c«d»e"'],
+   ['"a«b»c" + \'d«e»f\'','«abc» + «def»'],
+   ['"a«b"cd»e"f«g»h"','«ab»cde«fgh»']
+]) {
+  unquoteCase('順方向の選択から引用符を判定する',before,after);
+  unquoteCase('逆方向の選択から引用符を判定する',before,after,{reverse:true});
+}
